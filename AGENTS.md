@@ -1,114 +1,82 @@
-# AGENTS.md — Guide for AI Coding Assistants
+# AGENTS.md - Guide for AI Coding Assistants
 
-This file helps AI coding assistants (Cursor, Copilot, Codex, etc.) understand
-how to work with this codebase effectively.
+This repository is a minimal agent framework with one public API and a hybrid loop:
 
-## What this project is
+`Router (optional) -> Solve -> Judge (optional)`
 
-A minimal agent framework with a 3-node loop: **Router → Solve → Judge**.
-The core lives in `agent.py`.  Tools go in `tools/`.  Profiles go in `profiles/`.
+## Core layout
 
-## Architecture at a glance
-
-```
-agent.py          ← Agent class, Pydantic models, the 3-node loop
-tools/base.py     ← Tool ABC + ToolRegistry
-tools/*.py        ← Individual tool implementations
-profiles/*.py     ← Profile configs (instructions + budgets)
-```
-
-All LLM calls go through the **OpenAI Responses API** (`client.responses.create`).
-
-## Key patterns
-
-### Adding a new tool
-
-1. Create `tools/my_tool.py`
-2. Subclass `Tool` from `tools.base`
-3. Set `name`, `description`, `parameters` (JSON Schema, strict-mode compatible)
-4. Implement `async def run(self, **kwargs) -> dict`
-5. Register with the agent: `Agent(tools=[MyTool()])`
-
-Example skeleton:
-
-```python
-from typing import Any
-from tools.base import Tool
-
-class MyTool(Tool):
-    name = "my_tool"
-    description = "What it does in one line."
-    parameters = {
-        "type": "object",
-        "properties": {
-            "arg1": {"type": "string", "description": "..."},
-        },
-        "required": ["arg1"],
-        "additionalProperties": False,
-    }
-
-    async def run(self, **kwargs: Any) -> dict[str, Any]:
-        return {"result": kwargs["arg1"]}
+```text
+easy_agent/
+  agent.py          # EasyAgent + create/ask + CLI runtime
+  loop.py           # Hybrid loop orchestration
+  model.py          # Responses API adapter
+  profile.py        # Profile model and built-in presets
+  tools.py          # Minimal built-in tools + registry
+  environment/
+    base.py         # Environment protocol
+    e2b.py          # E2B-first backend
+    local.py        # Local backend for dev/tests
+  session.py        # Session artifacts and chat exports
+  types.py          # State/result/event contracts
 ```
 
-### Adding a new profile
+All model calls use `AsyncOpenAI.responses.create()`.
 
-1. Create `profiles/my_profile.py`
-2. Import `Profile` and `Mode` from `agent`
-3. Instantiate a `Profile` with custom instructions and budgets
-4. Use it: `Agent(profile=my_profile)`
+## Built-in profiles
 
-Copy `profiles/default.py` as a starting point.
+Only two built-in profiles are supported:
+- `default`
+- `coding`
 
-### Key classes in agent.py
+## Built-in tools
 
-| Class | Purpose |
-|-------|---------|
-| `Agent` | Main entry point — `.run()`, `.arun()`, `.stream()`, `.astream()` |
-| `Profile` | Config — mode, budgets, node instructions, tool policy |
-| `AgentState` | Shared state across all 3 nodes |
-| `AgentResult` | Final output — `final_answer`, `state`, `trace` |
-| `Tool` | Abstract base for tools (re-exported from `tools.base`) |
-| `ToolRegistry` | Collects tools, converts to API format |
+Only three built-in tools are included:
+- `read_file`
+- `edit_file`
+- `run_shell`
 
-### The 3-node loop
+## Easy API
 
-1. **Router** (`_route`) — LLM call with structured output → produces plan, mode, budgets
-2. **Solve** (`_solve`) — LLM call with function calling → executes tools, writes draft
-3. **Judge** (`_judge`) — LLM call with structured output → FINISH or LOOP
+Primary exports from `easy_agent`:
+- `EasyAgent`
+- `Profile`
+- `create(...)`
+- `ask(...)`
+- `run_cli(...)`
 
-### LLM calls
+## CLI
 
-All calls use `AsyncOpenAI.responses.create()`:
-- Router & Judge: `text.format` with `json_schema` for structured output
-- Solve: `tools` parameter for function calling + `max_tool_calls` for budgets
+Primary CLI/runtime implementation lives in `easy_agent/agent.py` via `run_cli(...)`.
+`examples/easy_api.py` is a thin wrapper that calls `run_cli()`.
 
-### Provider switching
+It provides:
+- clean Router/Solve/Judge terminal sections
+- tool-level visibility (args + results)
+- structured session artifacts under `.agent-sessions/`
+- chat exports on exit
+- per-tool elapsed timings + end-of-turn runtime/model summaries
 
-Change `base_url` and `api_key` in the Agent constructor:
-- OpenAI: default (no base_url needed)
-- OpenRouter: `base_url="https://openrouter.ai/api/v1"`
-- Ollama: `base_url="http://localhost:11434/v1"`
+## Tool contract rules
 
-## Important conventions
+- strict JSON Schema parameters
+- `additionalProperties: False`
+- tools return dicts
+- return `{"error": "..."}` instead of raising
+- `run_shell` timeout is clamped for safety
+- failed strategy memory prevents repeating identical failing tool calls
+- adaptive recovery attempts are bounded by profile (`max_recovery_attempts_per_tool`)
 
-- **Tool parameters must use strict JSON Schema**: `additionalProperties: False`, all fields in `required`
-- **Tools return dicts**, never raise exceptions (return `{"error": "..."}` instead)
-- **Profiles use empty string** for default instructions — the Agent falls back to built-in defaults
-- **State is a Pydantic model** — use `.model_dump()` for serialization
-- **Imports**: tools import from `tools.base`, profiles import from `agent`
+## Runtime safety and observability
 
-## Debugging
+- E2B path operations are constrained to configured workspace root
+- one-shot automatic retry exists for common tool path/cwd failures
+- bounded multi-attempt recovery exists for common tool failures with distinct strategy requirement
+- model metrics are captured (`model_calls`, latency, token usage when available)
+- artifacts are schema-validated on write for key JSON files
 
-- Check `result.trace` — list of `TraceEvent` snapshots at each node
-- Check `result.state.work_log` — bullet-point audit trail
-- Check `result.state.evidence` — all tool outputs
-- Check `result.state.plan_md` — the plan with checkboxes
-- Check `result.state.loop_count` / `tool_calls_used` — budget consumption
+## Do not
 
-## Do NOT
-
-- Do not modify `agent.py` structure without understanding the 3-node loop
-- Do not add dependencies without updating `pyproject.toml`
-- Do not use `chat.completions.create` — we use the Responses API exclusively
-- Do not skip `additionalProperties: False` in tool parameter schemas
+- Do not switch away from the Responses API
+- Do not add broad, overlapping tool categories by default
+- Do not weaken sandbox/workspace safety checks without reason

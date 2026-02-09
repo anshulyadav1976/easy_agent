@@ -1,144 +1,91 @@
-# minimal-agent
+# easy_agent
 
-A minimal-but-powerful agent framework designed for **vibe-coding teams**: predictable, debuggable, and extendable without requiring users to understand complex agent libraries.
+A minimal coding agent framework with one public agent API and a hybrid loop:
 
-## Features
+`Router (optional) -> Solve -> Judge (optional)`
 
-- **One-file core** — `agent.py` runs a robust 3-node loop (Router → Solve → Judge)
-- **OpenAI Responses API** — uses the latest recommended API with built-in web search, function calling, and structured outputs
-- **Tool-friendly** — drop tools into `tools/` following a tiny interface
-- **Profiles** — pre-built configs for research, support, coding, and more
-- **Plug-and-play providers** — works with OpenAI, OpenRouter (base_url swap), and any OpenAI-compatible endpoint
-- **Async-first** — async core with sync wrappers for convenience
-- **Streaming** — stream events as the agent thinks, calls tools, and writes
-- **Observability** — execution trace, work log, plan checkboxes, and tool call tracking
+Defaults are pragmatic:
+- 3 built-in tools: `read_file`, `edit_file`, `run_shell`
+- E2B-first environment backend (with local fallback for dev/tests)
+- Built-in CLI observability and session artifacts
+- Runtime guardrails: shell timeout clamping, workspace path restrictions, and bounded adaptive recovery for common tool failures
+- Adaptive recovery: bounded multi-attempt retries with failed-strategy memory to avoid repeating the same broken tactic
+- Session observability: per-tool elapsed time, model-call/token/latency metrics, compact event logs
 
-## Quick start
+## Install
 
 ```bash
 pip install openai pydantic httpx
-export OPENAI_API_KEY="sk-..."
 ```
 
-```python
-from agent import Agent
+Optional for E2B runtime:
 
-agent = Agent(model="gpt-4o")
-result = agent.run("What are the benefits of TypeScript over JavaScript?")
+```bash
+pip install e2b
+```
+
+## Quick start
+
+```python
+from easy_agent import ask
+
+result = ask(
+    "Find one bug in this repo and suggest a fix.",
+    profile="coding",
+    environment_backend="local",
+)
 print(result.final_answer)
 ```
 
-## With tools
+## CLI
+
+```bash
+python examples/easy_api.py --profile default --environment local
+```
+
+CLI features:
+- Router/Solve/Judge terminal sections
+- tool call args + result summaries
+- per-tool elapsed timing and end-of-turn runtime summary (tool failures, model metrics, sandbox id)
+- per-session artifacts under `.agent-sessions/YYYY-MM-DD/run-HHMMSS-<profile>/`
+- chat exports on exit
+
+## Public API
 
 ```python
-from agent import Agent
-from tools.web_search import WebSearchTool
-
-agent = Agent(model="gpt-4o", tools=[WebSearchTool()])
-result = agent.run("What happened in AI this week?")
+from easy_agent import EasyAgent, Profile, create, ask, run_cli
 ```
 
-## With profiles
+## Project layout
 
-```python
-from agent import Agent
-from profiles import research_profile
-
-agent = Agent(model="gpt-4o", profile=research_profile)
-result = agent.run("Compare React and Vue.js in 2026")
+```text
+easy_agent/
+  __init__.py
+  agent.py
+  profile.py
+  types.py
+  model.py
+  loop.py
+  tools.py
+  session.py
+  environment/
+    base.py
+    e2b.py
+    local.py
 ```
 
-## With OpenRouter
+## Current status
 
-```python
-from agent import Agent
-
-agent = Agent(
-    base_url="https://openrouter.ai/api/v1",
-    api_key="or-...",
-    model="anthropic/claude-sonnet-4",
-)
-result = agent.run("Hello!")
-```
-
-## Streaming
-
-```python
-from agent import Agent
-
-agent = Agent(model="gpt-5-nano")
-for event in agent.stream("Write a poem about Python"):
-    if event.type == "draft_delta":
-        print(event.text, end="", flush=True)
-print()
-```
-
-## How it works
-
-```
-User Input
-    │
-    ▼
-┌─────────────────────┐
-│  (1) Router/Planner  │  ← classifies intent, sets budgets, writes plan
-└──────────┬──────────┘
-           ▼
-┌─────────────────────┐
-│  (2) Solve/Execute   │  ← follows plan, calls tools, writes draft
-└──────────┬──────────┘
-           ▼
-┌─────────────────────┐
-│  (3) Judge/Gatekeeper│  ← rubric check → FINISH or LOOP
-└──────┬─────┬────────┘
-       │     │
-       ▼     └──→ LOOP back to Router or Solve
-    OUTPUT
-```
-
-Each node uses the **OpenAI Responses API** with:
-- **Router**: structured output (JSON schema) for plan generation
-- **Solve**: function calling for tool usage + text generation for the draft
-- **Judge**: structured output (JSON schema) for the verdict
-
-## Project structure
-
-```
-minimal-agent/
-  agent.py              # One-file core (public API)
-  tools/
-    base.py             # Tool interface + registry
-    web_search.py       # DuckDuckGo search (free)
-    http_request.py     # HTTP GET/POST
-    read_file.py        # Local file reader
-  profiles/
-    default.py          # General purpose
-    research.py         # Retrieval-first + web search
-    support.py          # Customer support
-    coding.py           # Programming tasks
-  examples/
-    hello_world.py
-    custom_tool.py
-    custom_profile.py
-  docs/
-    quickstart.md
-    tools.md
-    profiles.md
-```
-
-## Documentation
-
-- [Quickstart](docs/quickstart.md) — get running in 5 minutes
-- [Tool authoring](docs/tools.md) — create your own tools
-- [Profile authoring](docs/profiles.md) — customize agent behaviour
-
-## Requirements
-
-- Python 3.11+
-- `openai` >= 1.60.0
-- `pydantic` >= 2.0.0
-- `httpx` >= 0.27.0
-- `duckduckgo-search` >= 7.0.0 (optional, for web search tool)
+- Core architecture migrated to modular `easy_agent/` package.
+- E2B adapter validated with live smoke tests and verbose logs.
+- Artifact writing now includes schema validation for key JSON outputs.
+- Bounded adaptive recovery is enabled (no infinite retries): retry attempts are profile-configurable.
+- Test suite includes local runtime checks, hybrid loop smoke tests, adaptive recovery tests, and E2B adapter tests (live test gated by `E2B_API_KEY`).
 
 ## License
 
 MIT
+
+
+
+

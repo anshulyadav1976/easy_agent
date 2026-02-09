@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "minimal-agent"
+name = "easy_agent"
 version = "0.1.0"
 description = "A minimal-but-powerful agent framework with a 3-node loop: Router, Solve, Judge."
 readme = "README.md"
@@ -31,23 +31,19 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-search = [
-    "duckduckgo-search>=7.0.0",
-]
-all = [
-    "duckduckgo-search>=7.0.0",
+e2b = [
+    "e2b>=1.0.0",
 ]
 dev = [
-    "duckduckgo-search>=7.0.0",
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "ruff>=0.8",
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourname/minimal-agent"
-Documentation = "https://github.com/yourname/minimal-agent#readme"
-Issues = "https://github.com/yourname/minimal-agent/issues"
+Homepage = "https://github.com/yourname/easy_agent"
+Documentation = "https://github.com/yourname/easy_agent#readme"
+Issues = "https://github.com/yourname/easy_agent/issues"
 
 [tool.ruff]
 target-version = "py311"

@@ -1,0 +1,10 @@
+/.env
+/.pytest_cache/
+/.agent_sessions/
+/.agent-sessions/
+/plan.md
+
+__pycache__/
+*.pyc
+
+t.txt

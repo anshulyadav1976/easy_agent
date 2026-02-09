@@ -1,5 +1,10 @@
-"""Tools package for minimal-agent framework."""
+from easy_agent.tools import EditFileTool, ReadFileTool, RunShellTool, Tool, ToolRegistry, default_tools
 
-from tools.base import Tool, ToolRegistry
-
-__all__ = ["Tool", "ToolRegistry"]
+__all__ = [
+    "Tool",
+    "ToolRegistry",
+    "ReadFileTool",
+    "EditFileTool",
+    "RunShellTool",
+    "default_tools",
+]
